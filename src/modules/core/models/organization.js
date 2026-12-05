@@ -1,0 +1,63 @@
+import mongoose from "mongoose";
+
+// The single GBSKS organization profile. Drives the public website header,
+// footer and — importantly — the runtime-editable localization defaults
+// (owner constraint 2: BDT/৳ and +880 by default, editable from Super Admin).
+export const organizationSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    shortName: { type: String, default: "GBSKS", trim: true },
+    tagline: { type: String, default: "" },
+    about: { type: String, default: "" },
+    logoUrl: { type: String, default: "" },
+    faviconUrl: { type: String, default: "" },
+    address: { type: String, default: "" },
+    phone: { type: String, default: "" },
+    email: { type: String, default: "", lowercase: true, trim: true },
+    website: { type: String, default: "" },
+    // Public contact channels — drive the Contact section + footer WhatsApp
+    // button entirely from the Super Admin settings (no hard-coding).
+    whatsapp: { type: String, default: "" },
+    hotline: { type: String, default: "" },
+    socialLinks: {
+      facebook: { type: String, default: "" },
+      youtube: { type: String, default: "" },
+      twitter: { type: String, default: "" },
+      linkedin: { type: String, default: "" },
+    },
+    registrationNo: { type: String, default: "" },
+    // Localization defaults (data-driven, never hard-coded in components).
+    defaultCurrency: { type: String, default: "BDT" },
+    currencySymbol: { type: String, default: "৳" },
+    defaultPhonePrefix: { type: String, default: "+880" },
+    timezone: { type: String, default: "Asia/Dhaka" },
+    defaultLocale: { type: String, default: "bn-BD" },
+    isActive: { type: Boolean, default: true },
+    // Footer — every word/link of the public footer is editable data.
+    footer: {
+      aboutText: { type: String, default: "" },
+      copyright: { type: String, default: "" },
+      showSocial: { type: Boolean, default: true },
+      quickLinks: {
+        type: [
+          {
+            label: { type: String, default: "" },
+            link: { type: String, default: "" },
+          },
+        ],
+        default: [],
+      },
+    },
+    // Payment gateway / method toggles (driven from Super Admin settings).
+    paymentSettings: {
+      aamarpayEnabled: { type: Boolean, default: true },
+      manualPaymentEnabled: { type: Boolean, default: true },
+      bkashNumber: { type: String, default: "" },
+      nagadNumber: { type: String, default: "" },
+      bankDetails: { type: String, default: "" },
+    },
+  },
+  { timestamps: true },
+);
+
+export default (conn) => conn.models.Organization || conn.model("Organization", organizationSchema);
