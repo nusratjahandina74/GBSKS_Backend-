@@ -37,9 +37,10 @@ export const uploadImage = async (req, res) => {
     }
 
     const folderKey = ["landing", "logo", "general"].includes(req.query.folder) ? req.query.folder : "general";
-    const schoolPart = req.user?.schoolId ? String(req.user.schoolId) : "platform";
+    // School-db users carry schoolId; core-portal users carry branchId / project.
+    const scope = req.user?.schoolId || req.user?.branchId || req.user?.project || "platform";
     const result = await uploadBuffer(buffer, {
-      folder: `gfmsc/${schoolPart}/${folderKey}`,
+      folder: `gfmsc/${scope}/${folderKey}`,
       resource_type: "image",
     });
 

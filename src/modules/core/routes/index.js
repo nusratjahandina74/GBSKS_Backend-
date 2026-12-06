@@ -15,6 +15,7 @@ import * as analyticsController from "../controllers/analyticsController.js";
 import * as federationController from "../controllers/federationController.js";
 import * as donorController from "../controllers/donorController.js";
 import * as aamarpayController from "../controllers/aamarpayController.js";
+import { uploadImage } from "../../../controllers/uploadController.js";
 import { makeCrud, mountCrud } from "../../shared/crudController.js";
 import {
   CmsPage,
@@ -48,6 +49,12 @@ router.get("/health", (_req, res) => res.status(200).json({ success: true, datab
 // context (resolveProject activates the branchScopePlugin for the request).
 // ---------------------------------------------------------------------------
 router.use(coreAuthMiddleware(), resolveProject);
+
+// Cloudinary image upload for the core-authenticated console (GBSKS Main).
+// The school-scoped /api/uploads/image route is gated by school-auth roles, so
+// this core-auth twin reuses the same controller for the enterprise console.
+const rawImage = express.raw({ type: ["image/jpeg", "image/png", "image/webp", "image/gif"], limit: "6mb" });
+router.post("/uploads/image", rawImage, uploadImage);
 
 router.get("/auth/me", authGateway.me);
 router.post("/auth/change-password", authGateway.changePassword);

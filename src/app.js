@@ -59,30 +59,39 @@ import publicRoutes from "./modules/core/routes/public.js";
 import trainingRoutes from "./modules/training/routes/index.js";
 import medicalRoutes from "./modules/medical/routes/index.js";
 import internalRoutes from "./modules/core/routes/internal.js";
-import User from "./models/User.js";
+import { awaitConnection } from "./config/connections.js";
+import { Identity } from "./modules/core/models/index.js";
 const app = express();
+
+// Chairman / Organization Master Super Admin (owner decision).
+// The ONE global identity with cross-project visibility and master control.
+// It lives in the CORE database (gbsks_core) so the unified login gateway can
+// authenticate it, and is seeded IDEMPOTENTLY — an existing account (and any
+// password change the owner makes) is never overwritten on restart.
 const seedSuperAdmin = async () => {
   try {
-    const email = "gbsks.babul08@gmail.com";
-
-    await User.deleteMany({ email });
-
-    const superAdmin = new User({
-      name: "Aminul Haque Babul",
-      email: email,
+    await awaitConnection("core");
+    const email = "ictgbsks@gmail.com";
+    if (await Identity.findOne({ email })) {
+      console.log("🚀 [GBSKS] Chairman super admin already present — left untouched.");
+      return;
+    }
+    await Identity.create({
+      name: "Chairman (Organization Master)",
+      email,
       password: "123456",
-      role: "superAdmin",
-      phone: "",
+      role: "superadmin",
+      project: "core",
+      branchId: null,
+      isSuperAdmin: true,
       isActive: true,
       isSuspended: false,
       emailVerified: true,
-      mustChangePassword: false
+      mustChangePassword: false,
     });
-    await superAdmin.save({ validateBeforeSave: false }); 
-    
-    console.log("🚀 [GFMSC] Super Admin seeded successfully with automated hashing!");
+    console.log("🚀 [GBSKS] Chairman super admin seeded.");
   } catch (err) {
-    console.error("❌ [GFMSC] Seeding failed:", err.message);
+    console.error("❌ [GBSKS] Seeding failed:", err.message);
   }
 };
 
