@@ -51,10 +51,15 @@ export const resolveProject = (req, res, next) => {
     return res.status(400).json({ success: false, message: "Unknown or missing project.", code: "PROJECT_REQUIRED" });
   }
 
-  const connection = getConnection(project);
-  if (!connection) {
-    return res.status(500).json({ success: false, message: "Project database unavailable.", code: "PROJECT_DB_UNAVAILABLE" });
-  }
+  // A backend only OWNS its own domain(s). The routers for a foreign project are
+  // still mounted (so cross-portal links / health checks resolve), but that
+  // project's models degrade to inert stubs (see modules/*/models/index.js).
+  // We must therefore NEVER answer 500 here: a non-owned project simply returns
+  // empty results (200 / 404) instead of crashing the page with
+  // "Could not load …". The 403 above still stops a non-superAdmin from crossing
+  // into a project they do not belong to, and no foreign database is opened.
+  const connection = getConnection(project) || null;
+  req.projectUnavailable = !connection;
 
   const requestedBranch = req.query?.branchId ?? req.body?.branchId ?? req.params?.branchId;
   const branchId = isSuperAdmin

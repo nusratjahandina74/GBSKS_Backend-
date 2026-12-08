@@ -44,6 +44,7 @@ export const createHealthCard = async (req, res) => {
     });
   } catch (err) {
     if (err?.code === 11000) return res.status(409).json({ success: false, message: "Health card already exists." });
+    if (err?.name === "CastError") return res.status(400).json({ success: false, message: "Invalid identifier or value." });
     console.error("[medical:createHealthCard]", err);
     return res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
   }

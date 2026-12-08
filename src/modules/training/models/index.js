@@ -35,6 +35,9 @@ const emptyQuery = () => {
 };
 
 const unavailableModel = (name) => ({
+  // Marks the inert stub so crudController.js can degrade writes gracefully
+  // (200 + success:false) instead of throwing a 500.
+  __unavailable: true,
   modelName: name,
   // makeCrud() inspects model.schema.path("isActive") at definition time.
   schema: { path: () => undefined },

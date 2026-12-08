@@ -79,6 +79,7 @@ export const createBill = async (req, res) => {
 
     return res.status(201).json({ success: true, message: "Bill created.", item: bill });
   } catch (err) {
+    if (err?.name === "CastError") return res.status(400).json({ success: false, message: "Invalid identifier or value." });
     console.error("[medical:createBill]", err);
     return res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
   }
@@ -129,6 +130,7 @@ export const addPayment = async (req, res) => {
 
     return res.status(201).json({ success: true, message: "Payment received.", item: payment, bill });
   } catch (err) {
+    if (err?.name === "CastError") return res.status(400).json({ success: false, message: "Invalid identifier or value." });
     console.error("[medical:addPayment]", err);
     return res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
   }

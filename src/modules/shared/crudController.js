@@ -14,9 +14,22 @@ import { contains, pick } from "../core/utils/helpers.js";
 // ---------------------------------------------------------------------------
 
 const fail = (res, err, tag) => {
+  // A malformed id or query value (e.g. a bad ObjectId in `:id` / a filter field)
+  // is a client error — answer 400 so a bad parameter can never surface as 500.
+  if (err?.name === "CastError" || err?.name === "ValidationError") {
+    return res.status(400).json({ success: false, message: "Invalid identifier or value.", code: "INVALID_INPUT" });
+  }
   console.error(`[crud:${tag}]`, err);
   return res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
 };
+
+// A model whose database this deployment does NOT own is replaced by an inert
+// stub (see modules/*/models/index.js). Reads on it already resolve to empty /
+// null, but a WRITE must also degrade gracefully — never a 5xx. We answer 200
+// with success:false so the page shows a clear message instead of crashing.
+const isUnavailable = (model) => Boolean(model) && model.__unavailable === true;
+const unavailable = (res, label) =>
+  res.status(200).json({ success: false, message: `${label} is not available on this app.`, code: "PROJECT_DB_UNAVAILABLE" });
 
 export const makeCrud = ({
   model,
@@ -70,6 +83,8 @@ export const makeCrud = ({
 
   const create = async (req, res) => {
     try {
+      if (isUnavailable(model)) return unavailable(res, label);
+
       let payload = pick(req.body, writable);
 
       if (branchOwned) {
@@ -93,6 +108,8 @@ export const makeCrud = ({
 
   const update = async (req, res) => {
     try {
+      if (isUnavailable(model)) return unavailable(res, label);
+
       const doc = await model.findById(req.params.id);
       if (!doc) return res.status(404).json({ success: false, message: `${label} not found.` });
 
@@ -112,6 +129,8 @@ export const makeCrud = ({
 
   const remove = async (req, res) => {
     try {
+      if (isUnavailable(model)) return unavailable(res, label);
+
       const doc = await model.findById(req.params.id);
       if (!doc) return res.status(404).json({ success: false, message: `${label} not found.` });
 
