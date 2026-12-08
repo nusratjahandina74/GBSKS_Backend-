@@ -19,6 +19,18 @@ export const defineCmsPage = (conn) =>
       image: { type: String, default: "" },
       ctaLabel: { type: String, default: "" },
       ctaLink: { type: String, default: "" },
+      // Multiple slides for the auto-rotating hero banner slider. When empty
+      // the single hero.* fields above act as a one-slide fallback, so an
+      // existing install keeps working with no data migration.
+      slides: [
+        {
+          image: { type: String, default: "" },
+          heading: { type: String, default: "" },
+          subheading: { type: String, default: "" },
+          ctaLabel: { type: String, default: "" },
+          ctaLink: { type: String, default: "" },
+        },
+      ],
     },
     seo: {
       title: { type: String, default: "" },

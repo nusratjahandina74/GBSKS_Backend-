@@ -29,6 +29,19 @@ const log = (msg) => console.log(`[seed:cms] ${msg}`);
 
 const HOME_SECTIONS = [
   {
+    key: "leadership",
+    type: "leadership",
+    title: "Message from the Chairman & Executive Committee",
+    subtitle: "The people who guide our mission",
+    body: "A word from the leadership that steers GBSKS — every message, name and photo here is editable from the Website CMS.",
+    order: 0,
+    isActive: true,
+    items: [
+      { image: "", title: "Chairman", label: "Chairman, GBSKS", text: "Since our founding we have believed that education, skills and health can transform a family. Every programme we run is a promise to the communities we serve — delivered with dignity and full accountability." },
+      { image: "", title: "Executive Committee", label: "Executive Committee", text: "Our committee volunteers its time to make sure every taka is treated as a trust and every project reaches the people who need it most." },
+    ],
+  },
+  {
     key: "mission",
     type: "text",
     title: "Who we are",
@@ -142,6 +155,20 @@ const HOME_SECTIONS = [
       { title: "Volunteer", link: "/apply?type=volunteer" },
     ],
   },
+  {
+    key: "reports",
+    type: "reports",
+    title: "Transparency & Annual Reports",
+    subtitle: "Open books — download our latest reports and audited accounts",
+    body: "We publish our annual reports and audited financial statements so donors and partners can see exactly how funds are used.",
+    order: 10,
+    isActive: true,
+    items: [
+      { title: "Annual Report 2024–2025", label: "Annual report", text: "Programme highlights, impact numbers and financial summary.", link: "" },
+      { title: "Audited Financial Statement 2024–2025", label: "Audit", text: "Independent auditor's report and balance sheet.", link: "" },
+      { title: "Child & Beneficiary Safeguarding Policy", label: "Policy", text: "Our safeguarding commitments and reporting channels.", link: "" },
+    ],
+  },
 ];
 
 const seedHomePage = async () => {
@@ -159,6 +186,31 @@ const seedHomePage = async () => {
           image: "",
           ctaLabel: "Explore our programmes",
           ctaLink: "/site/training",
+          // Multiple slides power the auto-rotating hero banner slider. Each is
+          // fully editable from the Website CMS (Super Admin → Pages → Home).
+          slides: [
+            {
+              image: "",
+              heading: "Together we build a better Bangladesh",
+              subheading: "GBSKS uplifts communities through education, vocational training and healthcare — delivered with dignity, across every branch.",
+              ctaLabel: "Explore our programmes",
+              ctaLink: "#programmes",
+            },
+            {
+              image: "",
+              heading: "Skills that lead to real jobs",
+              subheading: "Our PHCTP vocational training project gives young people market-driven skills, certification and a path to employment.",
+              ctaLabel: "See our training project",
+              ctaLink: "/site/training",
+            },
+            {
+              image: "",
+              heading: "Healthcare within everyone's reach",
+              subheading: "Affordable consultations, diagnostics and welfare discounts — so no family is ever denied care.",
+              ctaLabel: "Visit health care",
+              ctaLink: "/site/medical",
+            },
+          ],
         },
         seo: {
           title: "GBSKS — Glory Bandhu Protim Samaj Kallayan Sangstha",
