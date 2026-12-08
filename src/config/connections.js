@@ -2,24 +2,35 @@ import mongoose from "mongoose";
 import branchScopePlugin from "./branchScopePlugin.js";
 
 // ---------------------------------------------------------------------------
-// Multi-database connection registry (Phase P1).
+// Per-app database registry.
 //
-// The platform runs ONE application and ONE login gateway over FOUR logical
-// databases (decision D2 — all on a single Atlas cluster by default):
+// The platform is deployed as FOUR independent backends, each on its OWN Atlas
+// cluster:
 //
-//   gbsks_core      -> organization, branches, projects, identities, RBAC, CMS, donations
-//   gbsks_school    -> the EXISTING school database (kept as the default connection)
-//   gbsks_training  -> vocational training project
-//   gbsks_medical   -> medical / healthcare project
+//   GBSKS (core)     -> gbsks_core
+//   GFMSC (school)   -> the legacy school database (DEFAULT connection)
+//   PHCTP (training) -> PHCTP  (+ gbsks_core for auth/CMS, on the Core cluster)
+//   PHCP  (medical)  -> PHCP   (+ gbsks_core for auth/CMS, on the Core cluster)
 //
-// IMPORTANT — the school project keeps using the DEFAULT mongoose connection
-// created by config/db.js so that every existing school model, controller,
-// route and test continues to work byte-for-byte unchanged. Only the three NEW
-// databases get their own named connections here.
+// A backend must ONLY open the databases it actually OWNS. Opening the others
+// silently provisions an empty `gbsks_core` / `gbsks_training` / `gbsks_medical`
+// database inside every cluster at boot. Ownership is declared per deployment
+// with the APP_DOMAIN environment variable:
 //
-// Each new connection registers the branchScopePlugin so that branch-owned
-// collections are isolated automatically (owner constraint 3).
+//   APP_DOMAIN=core      -> owns: core
+//   APP_DOMAIN=training  -> owns: core + training
+//   APP_DOMAIN=medical   -> owns: core + medical
+//
+// Cross-project data is NOT read from these databases directly; it is fetched
+// over REST from the owning backend (SCHOOL_BACKEND_URL / TRAINING_BACKEND_URL /
+// MEDICAL_BACKEND_URL) using the shared internal API secret.
+//
+// The "school" project keeps using the DEFAULT mongoose connection created by
+// config/db.js so every existing school model/controller/route/test continues to
+// work unchanged. Only the owned auxiliary databases get a named connection.
 // ---------------------------------------------------------------------------
+
+export const APP_DOMAIN = String(process.env.APP_DOMAIN || "core").toLowerCase();
 
 const isTest = process.env.NODE_ENV === "test";
 
@@ -47,39 +58,57 @@ export const withDatabase = (uri, dbName) => {
   return head + query;
 };
 
-// The base URI used to DERIVE the new database names. In tests we point at the
-// throwaway test server (same default the test harness uses) so the suite never
-// needs extra configuration; production/local use MONGO_URI.
+// This app's own database connection string (its "home" cluster).
 const baseUri = isTest
   ? process.env.TEST_MONGO_URI || "mongodb://127.0.0.1:27017/gfmsc_test"
   : process.env.MONGO_URI;
 
 if (!baseUri) {
-  throw new Error("[connections] MONGO_URI is required to derive the core/training/medical databases.");
+  throw new Error("[connections] MONGO_URI is required.");
 }
+
+// Every logical project in the platform, and the subset that is backed by its
+// own named connection (the school database is the default connection).
+export const ALL_PROJECTS = Object.freeze(["core", "school", "training", "medical"]);
+export const AUX_PROJECTS = Object.freeze(["core", "training", "medical"]);
+
+// The databases THIS deployment owns and may therefore open/create. Tests bring
+// all three up (throwaway, per-process databases) so the shared suite can
+// exercise every domain; runtime deployments open only what they own.
+export const OWNED_PROJECTS = Object.freeze(
+  isTest ? ["core", "training", "medical"] : APP_DOMAIN === "core" ? ["core"] : ["core", APP_DOMAIN],
+);
+
+export const ownsProject = (project) => OWNED_PROJECTS.includes(project);
 
 // Isolate databases per test process so parallel runs never collide.
 const testSuffix = isTest ? `_test_${process.pid}` : "";
 
-const uriFor = (logicalName, explicitEnvVar) =>
-  process.env[explicitEnvVar] || withDatabase(baseUri, `gbsks_${logicalName}${testSuffix}`);
+// Resolves the connection string for an OWNED project, preferring its explicit
+// env var. This app's own domain falls back to its base MONGO_URI; core falls
+// back to CORE_MONGO_URI then the base URI.
+const uriFor = (project) => {
+  const explicit =
+    project === "core" ? process.env.CORE_MONGO_URI : process.env[`${project.toUpperCase()}_MONGO_URI`];
+  if (explicit) return explicit;
+  if (isTest) return withDatabase(baseUri, `gbsks_${project}${testSuffix}`);
+  return baseUri;
+};
 
-const createAuxConnection = (logicalName, explicitEnvVar) => {
-  const conn = mongoose.createConnection(uriFor(logicalName, explicitEnvVar), POOL);
+const createAuxConnection = (project) => {
+  const conn = mongoose.createConnection(uriFor(project), POOL);
   conn.plugin(branchScopePlugin);
-  conn.on("error", (err) => console.error(`[db:${logicalName}] connection error:`, err?.message));
+  conn.on("error", (err) => console.error(`[db:${project}] connection error:`, err?.message));
   return conn;
 };
 
+// Only the databases this deployment OWNS are opened/created. A non-owned slot
+// is `null` so callers can detect it (its models then degrade to inert stubs).
 export const CONNECTIONS = Object.freeze({
-  core: createAuxConnection("core", "CORE_MONGO_URI"),
-  training: createAuxConnection("training", "TRAINING_MONGO_URI"),
-  medical: createAuxConnection("medical", "MEDICAL_MONGO_URI"),
+  core: ownsProject("core") ? createAuxConnection("core") : null,
+  training: ownsProject("training") ? createAuxConnection("training") : null,
+  medical: ownsProject("medical") ? createAuxConnection("medical") : null,
 });
-
-// Projects that exist as their own database (the school DB is the default one).
-export const AUX_PROJECTS = Object.freeze(["core", "training", "medical"]);
-export const ALL_PROJECTS = Object.freeze(["core", "school", "training", "medical"]);
 
 // Resolves the connection for a project. "school" maps to the pre-existing
 // default connection so untouched school code and new code share one database.
@@ -96,11 +125,15 @@ export const awaitConnection = async (project = "core") => {
   return conn;
 };
 
-export const awaitAllConnections = async () =>
-  Promise.all([awaitConnection("core"), awaitConnection("training"), awaitConnection("medical")]).then(() => true);
+// Waits for every database this deployment OWNS (the default school connection
+// is awaited by config/db.js). Non-owned databases are simply skipped.
+export const awaitAllConnections = async () => {
+  await Promise.all(OWNED_PROJECTS.map((project) => awaitConnection(project)));
+  return true;
+};
 
 const stateName = (conn) =>
-  ["disconnected", "connected", "connecting", "disconnecting"][conn?.readyState] ?? "unknown";
+  conn ? (["disconnected", "connected", "connecting", "disconnecting"][conn.readyState] ?? "unknown") : "not-owned";
 
 export const connectionHealth = () => ({
   school: stateName(mongoose.connection),
@@ -111,7 +144,7 @@ export const connectionHealth = () => ({
 
 export const closeConnections = async () => {
   await Promise.all(
-    Object.values(CONNECTIONS).map((conn) => conn.close().catch(() => {})),
+    Object.values(CONNECTIONS).filter(Boolean).map((conn) => conn.close().catch(() => {})),
   );
 };
 

@@ -28,43 +28,75 @@ import defineDiscount from "./discount.js";
 import defineDailyCollection from "./dailyCollection.js";
 
 // Every Medical model is compiled on the DEDICATED medical connection
-// (gbsks_medical). Branch-owned models carry a `branchId` path, which the
-// connection-level branchScopePlugin uses to isolate data automatically.
+// (gbsks_medical) — but ONLY on the backend that owns the medical domain
+// (PHCP). On any other backend (e.g. the GBSKS Core app) that connection is
+// intentionally NOT opened, so the cross-project data must be read over REST
+// (MEDICAL_BACKEND_URL) instead of from a database this app must not create.
+//
+// In that case we expose inert placeholders (empty/zero results) instead of
+// throwing at import time — throwing would crash the whole backend at boot.
 const medicalConnection = getConnection("medical");
-if (!medicalConnection) {
-  throw new Error("[medical] The medical database connection is unavailable — check MONGO_URI.");
-}
+
+const emptyQuery = () => {
+  const q = Promise.resolve([]);
+  const chain = () => q;
+  q.sort = chain;
+  q.limit = chain;
+  q.skip = chain;
+  q.select = chain;
+  q.lean = chain;
+  return q;
+};
+
+const unavailableModel = (name) => ({
+  modelName: name,
+  // makeCrud() inspects model.schema.path("isActive") at definition time.
+  schema: { path: () => undefined },
+  find: () => emptyQuery(),
+  findOne: () => Promise.resolve(null),
+  findById: () => Promise.resolve(null),
+  countDocuments: () => Promise.resolve(0),
+  estimatedDocumentCount: () => Promise.resolve(0),
+  aggregate: () => Promise.resolve([]),
+  distinct: () => Promise.resolve([]),
+  updateOne: () => Promise.resolve({ acknowledged: true, modifiedCount: 0 }),
+  updateMany: () => Promise.resolve({ acknowledged: true, modifiedCount: 0 }),
+  deleteOne: () => Promise.resolve({ acknowledged: true, deletedCount: 0 }),
+  create: () => Promise.reject(new Error(`[medical] Model "${name}" is unavailable on this backend.`)),
+});
+
+const model = (name, factory) => (medicalConnection ? factory(medicalConnection) : unavailableModel(name));
 
 // Global catalogues (no branchId — shared across branches, fully editable).
-export const MedicineCategory = defineMedicineCategory(medicalConnection);
-export const Medicine = defineMedicine(medicalConnection);
-export const LabTest = defineLabTest(medicalConnection);
-export const WelfareScheme = defineWelfareScheme(medicalConnection);
+export const MedicineCategory = model("MedicineCategory", defineMedicineCategory);
+export const Medicine = model("Medicine", defineMedicine);
+export const LabTest = model("LabTest", defineLabTest);
+export const WelfareScheme = model("WelfareScheme", defineWelfareScheme);
 
 // Branch-owned operational records.
-export const Patient = definePatient(medicalConnection);
-export const HealthCard = defineHealthCard(medicalConnection);
-export const Doctor = defineDoctor(medicalConnection);
-export const DoctorSchedule = defineDoctorSchedule(medicalConnection);
-export const Ward = defineWard(medicalConnection);
-export const Bed = defineBed(medicalConnection);
-export const Appointment = defineAppointment(medicalConnection);
-export const OpdVisit = defineOpdVisit(medicalConnection);
-export const IpdAdmission = defineIpdAdmission(medicalConnection);
-export const Vital = defineVital(medicalConnection);
-export const Prescription = definePrescription(medicalConnection);
-export const LabOrder = defineLabOrder(medicalConnection);
-export const LabResult = defineLabResult(medicalConnection);
-export const Supplier = defineSupplier(medicalConnection);
-export const PurchaseOrder = definePurchaseOrder(medicalConnection);
-export const GoodsReceipt = defineGoodsReceipt(medicalConnection);
-export const StockBatch = defineStockBatch(medicalConnection);
-export const StockMovement = defineStockMovement(medicalConnection);
-export const Dispense = defineDispense(medicalConnection);
-export const Bill = defineBill(medicalConnection);
-export const Payment = definePayment(medicalConnection);
-export const Discount = defineDiscount(medicalConnection);
-export const DailyCollection = defineDailyCollection(medicalConnection);
+export const Patient = model("Patient", definePatient);
+export const HealthCard = model("HealthCard", defineHealthCard);
+export const Doctor = model("Doctor", defineDoctor);
+export const DoctorSchedule = model("DoctorSchedule", defineDoctorSchedule);
+export const Ward = model("Ward", defineWard);
+export const Bed = model("Bed", defineBed);
+export const Appointment = model("Appointment", defineAppointment);
+export const OpdVisit = model("OpdVisit", defineOpdVisit);
+export const IpdAdmission = model("IpdAdmission", defineIpdAdmission);
+export const Vital = model("Vital", defineVital);
+export const Prescription = model("Prescription", definePrescription);
+export const LabOrder = model("LabOrder", defineLabOrder);
+export const LabResult = model("LabResult", defineLabResult);
+export const Supplier = model("Supplier", defineSupplier);
+export const PurchaseOrder = model("PurchaseOrder", definePurchaseOrder);
+export const GoodsReceipt = model("GoodsReceipt", defineGoodsReceipt);
+export const StockBatch = model("StockBatch", defineStockBatch);
+export const StockMovement = model("StockMovement", defineStockMovement);
+export const Dispense = model("Dispense", defineDispense);
+export const Bill = model("Bill", defineBill);
+export const Payment = model("Payment", definePayment);
+export const Discount = model("Discount", defineDiscount);
+export const DailyCollection = model("DailyCollection", defineDailyCollection);
 
 export const medicalConnectionRef = medicalConnection;
 

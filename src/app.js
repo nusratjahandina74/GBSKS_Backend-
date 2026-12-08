@@ -258,8 +258,15 @@ app.use("/api/core", coreRoutes);
 app.use("/api/public", publicRoutes);
 
 // --- GBSKS Enterprise project APIs (additive; branch-isolated) ---------------
-// Vocational Training (gbsks_training) and Medical (gbsks_medical). Each router
-// resolves its own project + branch context and enforces branch isolation.
+// Vocational Training and Medical. Each router resolves its own project + branch
+// context and enforces branch isolation. Their models are compiled on the
+// project's OWN dedicated connection, which is opened ONLY by the backend that
+// OWNS that domain (see config/connections.js). On the Core backend those
+// connections are intentionally NOT opened, so the models degrade to inert
+// stubs — mounting these routers therefore never opens, initializes or creates
+// gbsks_training / gbsks_medical inside the Core cluster. Live cross-project
+// stats come from the owning backends over the internal REST API
+// (TRAINING_BACKEND_URL / MEDICAL_BACKEND_URL) via the federation routes.
 app.use("/api/training", trainingRoutes);
 app.use("/api/medical", medicalRoutes);
 
