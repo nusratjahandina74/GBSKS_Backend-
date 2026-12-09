@@ -16,6 +16,8 @@ const WRITABLE_FIELDS = [
   "website",
   "whatsapp",
   "hotline",
+  "mapLink",
+  "officeHours",
   "socialLinks",
   "registrationNo",
   "footer",

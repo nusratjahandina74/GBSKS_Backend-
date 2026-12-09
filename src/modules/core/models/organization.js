@@ -19,6 +19,9 @@ export const organizationSchema = new mongoose.Schema(
     // button entirely from the Super Admin settings (no hard-coding).
     whatsapp: { type: String, default: "" },
     hotline: { type: String, default: "" },
+    // Contact-page extras — an embedded map link and the office opening hours.
+    mapLink: { type: String, default: "" },
+    officeHours: { type: String, default: "" },
     socialLinks: {
       facebook: { type: String, default: "" },
       youtube: { type: String, default: "" },
