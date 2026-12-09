@@ -122,3 +122,41 @@ export const defineImpactCounter = (conn) =>
     suffix: { type: String, default: "" },
     order: { type: Number, default: 0 },
   });
+
+// The public GALLERY — a flat, fully CMS-managed list of photo cards. Each card
+// carries a Cloudinary image, a Heading (title) and a Paragraph (text), shown in
+// a 4-column grid on the home page and the dedicated /site/gallery page.
+export const defineGalleryItem = (conn) =>
+  define(conn, "GalleryItem", {
+    ...catalogMeta,
+    title: { type: String, default: "", trim: true },
+    text: { type: String, default: "" },
+    image: { type: String, default: "" },
+    order: { type: Number, default: 0 },
+  });
+
+// The ABOUT content — a SINGLETON (one document) shared by the home page's
+// About section and the dedicated /site/about page: organization story, mission,
+// vision, a leadership message and up to 10 slider images. Fully CMS-managed.
+export const defineAboutContent = (conn) =>
+  define(conn, "AboutContent", {
+    ...catalogMeta,
+    heading: { type: String, default: "" },
+    subheading: { type: String, default: "" },
+    story: { type: String, default: "" },
+    missionTitle: { type: String, default: "Our Mission" },
+    missionText: { type: String, default: "" },
+    visionTitle: { type: String, default: "Our Vision" },
+    visionText: { type: String, default: "" },
+    leadershipName: { type: String, default: "" },
+    leadershipTitle: { type: String, default: "" },
+    leadershipMessage: { type: String, default: "" },
+    leadershipPhoto: { type: String, default: "" },
+    // Up to 10 slider images (CMS-enforced cap); each may carry a caption.
+    images: [
+      {
+        image: { type: String, default: "" },
+        caption: { type: String, default: "" },
+      },
+    ],
+  });

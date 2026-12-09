@@ -24,6 +24,8 @@ router.get("/causes", publicController.listCauses);
 router.get("/news", publicController.listNews);
 router.get("/news/:slug", publicController.getNews);
 router.get("/stories", publicController.listStories);
+router.get("/gallery", publicController.listGallery);
+router.get("/about", publicController.getAbout);
 router.get("/pages/:slug", publicController.getPage);
 router.get("/home", publicController.getHome);
 

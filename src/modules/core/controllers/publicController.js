@@ -7,6 +7,8 @@ import {
   NewsEvent,
   SuccessStory,
   ImpactCounter,
+  GalleryItem,
+  AboutContent,
   DonationCause,
   Donation,
   ContactMessage,
@@ -168,6 +170,28 @@ export const listStories = async (_req, res) => {
   }
 };
 
+// About content (singleton) — story, mission, vision, leadership + slider.
+export const getAbout = async (_req, res) => {
+  try {
+    const about = (await AboutContent.findOne({ isActive: true }).lean())
+      || (await AboutContent.findOne().lean())
+      || null;
+    return res.status(200).json({ success: true, about });
+  } catch (err) {
+    return fail(res, err, "getAbout");
+  }
+};
+
+// Public gallery — photo cards (image + heading + paragraph).
+export const listGallery = async (_req, res) => {
+  try {
+    const items = await GalleryItem.find({ isActive: true }).sort({ order: 1, createdAt: -1 }).lean();
+    return res.status(200).json({ success: true, items });
+  } catch (err) {
+    return fail(res, err, "listGallery");
+  }
+};
+
 export const getPage = async (req, res) => {
   try {
     const page = await CmsPage.findOne({ slug: req.params.slug, isActive: true, isPublished: true }).lean();
@@ -181,7 +205,7 @@ export const getPage = async (req, res) => {
 // One aggregated payload so the landing page renders from a single request.
 export const getHome = async (_req, res) => {
   try {
-    const [rawOrg, branches, services, courses, doctors, welfareSchemes, causes, news, stories, page, counters] =
+    const [rawOrg, branches, services, courses, doctors, welfareSchemes, causes, news, stories, page, counters, about, gallery] =
       await Promise.all([
         Organization.findOne().lean(),
         Branch.find({ isActive: true }).sort({ order: 1 }).limit(12).lean(),
@@ -194,6 +218,8 @@ export const getHome = async (_req, res) => {
         SuccessStory.find({ isActive: true }).sort({ order: 1 }).limit(4).lean(),
         CmsPage.findOne({ slug: "home", isActive: true, isPublished: true }).lean(),
         ImpactCounter.find({ isActive: true }).sort({ order: 1 }).lean(),
+        AboutContent.findOne({ isActive: true }).lean(),
+        GalleryItem.find({ isActive: true }).sort({ order: 1, createdAt: -1 }).limit(24).lean(),
       ]);
 
     // Live counts (unscoped — the public site is a global view). Each value here
@@ -244,6 +270,8 @@ export const getHome = async (_req, res) => {
       news,
       stories,
       page,
+      about,
+      gallery,
       impactCounters,
       stats: { students, trainees, patients, branches: totalBranches, ...metrics },
     });

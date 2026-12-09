@@ -8,7 +8,7 @@ import definePermission from "./permission.js";
 import defineCoreSession from "./coreSession.js";
 import defineCoreCounter from "./coreCounter.js";
 import defineCoreAuditLog from "./coreAuditLog.js";
-import { defineCmsPage, defineServiceOffering, defineNewsEvent, defineSuccessStory, defineImpactCounter } from "./content.js";
+import { defineCmsPage, defineServiceOffering, defineNewsEvent, defineSuccessStory, defineImpactCounter, defineGalleryItem, defineAboutContent } from "./content.js";
 import { defineDonationCause, defineDonation, defineDonationImpact, defineContactMessage, definePublicApplication } from "./engagement.js";
 
 // Every core model is compiled on the DEDICATED core connection (its own
@@ -34,6 +34,8 @@ export const ServiceOffering = defineServiceOffering(coreConnection);
 export const NewsEvent = defineNewsEvent(coreConnection);
 export const SuccessStory = defineSuccessStory(coreConnection);
 export const ImpactCounter = defineImpactCounter(coreConnection);
+export const GalleryItem = defineGalleryItem(coreConnection);
+export const AboutContent = defineAboutContent(coreConnection);
 export const DonationCause = defineDonationCause(coreConnection);
 export const Donation = defineDonation(coreConnection);
 export const DonationImpact = defineDonationImpact(coreConnection);
@@ -57,6 +59,8 @@ export default {
   NewsEvent,
   SuccessStory,
   ImpactCounter,
+  GalleryItem,
+  AboutContent,
   DonationCause,
   Donation,
   DonationImpact,
