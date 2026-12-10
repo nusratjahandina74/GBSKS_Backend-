@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import axios from "axios";
 import { Branch, Identity, Role, Donation, PublicApplication } from "../models/index.js";
 import { Course, Batch, Trainee, Certificate, FeePayment } from "../../training/models/index.js";
 import { Patient, Doctor, Appointment, Bill, Payment, PurchaseOrder, LabTest } from "../../medical/models/index.js";
@@ -35,6 +36,48 @@ const sumBy = async (model, field, base = {}) => {
 };
 
 const safeCount = (model, filter = {}) => model.countDocuments(filter).catch(() => 0);
+
+// ---------------------------------------------------------------------------
+// Cross-project LIVE stats (server-to-server federation).
+//
+// This Core deployment does NOT own the school / training / medical databases,
+// so those models degrade to inert stubs that always report 0. To surface real
+// numbers the dashboard pulls a lightweight summary from each sibling backend
+// over its internal API (/api/internal/stats), authenticated with the shared
+// X-Internal-Secret. All configured backends are queried in PARALLEL with a
+// hard 5s timeout; any backend that is asleep/down simply contributes nothing
+// and the locally-computed value is kept.
+// ---------------------------------------------------------------------------
+const REMOTE_TARGETS = () =>
+  [
+    { key: "school", url: process.env.SCHOOL_BACKEND_URL },
+    { key: "training", url: process.env.TRAINING_BACKEND_URL },
+    { key: "medical", url: process.env.MEDICAL_BACKEND_URL },
+  ].filter((r) => r.url);
+
+const fetchRemoteStats = async () => {
+  const targets = REMOTE_TARGETS();
+  if (targets.length === 0) return {};
+  const settled = await Promise.allSettled(
+    targets.map(async (t) => {
+      const base = String(t.url).replace(/\/+$/, "");
+      const { data } = await axios.get(`${base}/api/internal/stats`, {
+        headers: { "X-Internal-Secret": process.env.INTERNAL_API_SECRET || "" },
+        timeout: 5000,
+      });
+      return { key: t.key, stats: data?.stats || {} };
+    }),
+  );
+  const map = {};
+  for (const r of settled) {
+    if (r.status === "fulfilled" && r.value) map[r.value.key] = r.value.stats;
+  }
+  return map;
+};
+
+// Prefer a live remote figure when its backend answered; otherwise fall back to
+// the value computed from the local database.
+const pick = (v, fallback) => (v === undefined || v === null ? fallback : Number(v) || 0);
 
 export const overview = async (req, res) => {
   try {
@@ -93,14 +136,42 @@ export const overview = async (req, res) => {
       Donation.countDocuments({ isActive: true, status: "pending", method: { $regex: /bkash|nagad/i } }).catch(() => 0),
     ]);
 
+    // Merge live cross-project figures from the sibling backends (prefer the
+    // remote value when that backend answered the internal stats call).
+    const remote = await fetchRemoteStats();
+    const rs = remote.school || {};
+    const rt = remote.training || {};
+    const rm = remote.medical || {};
+
     return res.status(200).json({
       success: true,
       scope: isSuper ? (req.branchId ? "branch" : "all-branches") : "branch",
       branchId: req.branchId || req.coreUser?.branchId || null,
       core: { branches, identities, roles },
-      training: { courses, batches, activeBatches, trainees, certificates, feeCollected: trainingFee },
-      medical: { patients, doctors, appointments, todayAppointments, labTests, bills, amountCollected: medicalPaid },
-      school: { schools, students, teachers, guardians, feeCollected: schoolFee },
+      training: {
+        courses: pick(rt.courses, courses),
+        batches: pick(rt.batches, batches),
+        activeBatches: pick(rt.activeBatches, activeBatches),
+        trainees: pick(rt.trainees, trainees),
+        certificates,
+        feeCollected: pick(rt.feeCollected, trainingFee),
+      },
+      medical: {
+        patients: pick(rm.patients, patients),
+        doctors: pick(rm.doctors, doctors),
+        appointments: pick(rm.appointments, appointments),
+        todayAppointments: pick(rm.appointmentsToday, todayAppointments),
+        labTests: pick(rm.labTests, labTests),
+        bills,
+        amountCollected: pick(rm.collected, medicalPaid),
+      },
+      school: {
+        schools: pick(rs.schools, schools),
+        students: pick(rs.students, students),
+        teachers: pick(rs.teachers, teachers),
+        guardians: pick(rs.guardians, guardians),
+        feeCollected: pick(rs.feeCollected, schoolFee),
+      },
       donations: { total: donationTotal, pendingApprovals },
     });
   } catch (err) {
@@ -259,23 +330,54 @@ export const dashboard = async (req, res) => {
       .sort((a, b) => b.activity - a.activity)
       .slice(0, 8);
 
+    // Merge live cross-project figures from the sibling backends so every KPI
+    // and project block shows a REAL number instead of the inert-stub 0.
+    const remote = await fetchRemoteStats();
+    const rs = remote.school || {};
+    const rt = remote.training || {};
+    const rm = remote.medical || {};
+
+    const liveSchoolStudents = pick(rs.students, schoolStudents);
+    const liveSchoolFee = pick(rs.feeCollected, schoolFeeCollected);
+    const liveTrainingFee = pick(rt.feeCollected, trainingFeeCollected);
+    const liveMedicalCollected = pick(rm.collected, medicalCollected);
+    const liveTrainees = pick(rt.trainees, traineesCount);
+    const liveActiveTrainees = pick(rt.trainees, activeTrainees);
+
     return res.status(200).json({
       success: true,
       scope: isSuper ? (req.branchId ? "branch" : "all-branches") : "branch",
       branchId: req.branchId || req.coreUser?.branchId || null,
       kpis: {
-        revenue: Math.round(donationTotal + trainingTotal + medicalTotal),
-        schoolStudents,
-        activeTrainees,
-        todayPatients,
-        schoolFeeCollected,
+        revenue: Math.round(donationTotal + liveTrainingFee + liveMedicalCollected),
+        schoolStudents: liveSchoolStudents,
+        activeTrainees: liveActiveTrainees,
+        todayPatients: pick(rm.patientsToday, todayPatients),
+        schoolFeeCollected: liveSchoolFee,
         totalDonations: donationsConfirmed,
         pendingApprovals,
       },
       blocks: {
-        school: { schools: schoolsCount, students: schoolStudents, teachers: teachersCount, guardians: guardiansCount, feeCollected: schoolFeeCollected },
-        training: { courses: coursesCount, activeBatches, trainees: traineesCount, feeCollected: trainingFeeCollected },
-        medical: { patients: patientsCount, todayAppointments, doctors: activeDoctors, labTests: labTestsCount, collected: medicalCollected },
+        school: {
+          schools: pick(rs.schools, schoolsCount),
+          students: liveSchoolStudents,
+          teachers: pick(rs.teachers, teachersCount),
+          guardians: pick(rs.guardians, guardiansCount),
+          feeCollected: liveSchoolFee,
+        },
+        training: {
+          courses: pick(rt.courses, coursesCount),
+          activeBatches: pick(rt.activeBatches, activeBatches),
+          trainees: liveTrainees,
+          feeCollected: liveTrainingFee,
+        },
+        medical: {
+          patients: pick(rm.patients, patientsCount),
+          todayAppointments: pick(rm.appointmentsToday, todayAppointments),
+          doctors: pick(rm.doctors, activeDoctors),
+          labTests: pick(rm.labTests, labTestsCount),
+          collected: liveMedicalCollected,
+        },
         donations: { total: donationsConfirmed, pendingApprovals },
       },
       monthly,

@@ -24,21 +24,21 @@ const COLLECTIONS = {
 
 const connFor = () => getConnection(DOMAIN === "core" ? "core" : DOMAIN);
 
-const count = async (conn, name) => {
+const count = async (conn, name, filter = {}) => {
   if (!name || !conn?.db) return 0;
   try {
-    return await conn.db.collection(name).countDocuments();
+    return await conn.db.collection(name).countDocuments(filter);
   } catch {
     return 0;
   }
 };
 
-const sumAmount = async (conn, name) => {
+const sumAmount = async (conn, name, filter = {}) => {
   if (!name || !conn?.db) return 0;
   try {
     const [row] = await conn.db
       .collection(name)
-      .aggregate([{ $group: { _id: null, total: { $sum: "$amount" } } }])
+      .aggregate([{ $match: filter }, { $group: { _id: null, total: { $sum: "$amount" } } }])
       .toArray();
     return row?.total || 0;
   } catch {
@@ -49,6 +49,9 @@ const sumAmount = async (conn, name) => {
 export const getStats = async (_req, res) => {
   const map = COLLECTIONS[DOMAIN] || COLLECTIONS.core;
   const conn = connFor();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
   const [admins, students, teachers, revenue, branches, notices] = await Promise.all([
     count(conn, map.users),
     count(conn, map.students),
@@ -57,6 +60,37 @@ export const getStats = async (_req, res) => {
     count(conn, "branches"),
     count(conn, "notices"),
   ]);
+
+  // Granular, domain-specific counts the GBSKS Super Admin dashboard reads
+  // directly so every KPI shows a REAL number instead of 0.
+  let extra = {};
+  if (DOMAIN === "school") {
+    const [guardians, schools, feeCollected] = await Promise.all([
+      count(conn, "guardians"),
+      count(conn, "schools"),
+      sumAmount(conn, "feepayments", { status: "SUCCESS" }),
+    ]);
+    extra = { guardians, schools, branches: schools, feeCollected, revenue: feeCollected };
+  } else if (DOMAIN === "training") {
+    const [courses, batches, activeBatches, trainees, feeCollected] = await Promise.all([
+      count(conn, "courses", { isActive: true }),
+      count(conn, "batches"),
+      count(conn, "batches", { status: { $nin: ["completed", "cancelled"] } }),
+      count(conn, "trainees"),
+      sumAmount(conn, "feepayments", { isActive: true }),
+    ]);
+    extra = { courses, batches, activeBatches, trainees, students: trainees, feeCollected };
+  } else if (DOMAIN === "medical") {
+    const [patients, patientsToday, appointmentsToday, doctors, labTests, collected] = await Promise.all([
+      count(conn, "patients"),
+      count(conn, "patients", { createdAt: { $gte: today } }),
+      count(conn, "appointments", { date: { $gte: today } }),
+      count(conn, "doctors", { status: "active" }),
+      count(conn, "labtests"),
+      sumAmount(conn, "payments", { isActive: true }),
+    ]);
+    extra = { patients, patientsToday, appointmentsToday, doctors, labTests, collected, students: patients };
+  }
 
   return res.status(200).json({
     success: true,
@@ -72,6 +106,7 @@ export const getStats = async (_req, res) => {
       branches,
       notices,
       revenue,
+      ...extra,
     },
     generatedAt: new Date().toISOString(),
   });
