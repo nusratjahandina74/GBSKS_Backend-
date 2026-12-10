@@ -14,6 +14,7 @@ export const defineCmsPage = (conn) =>
     title: { type: String, required: true, trim: true },
     subtitle: { type: String, default: "" },
     hero: {
+      eyebrow: { type: String, default: "" },
       heading: { type: String, default: "" },
       subheading: { type: String, default: "" },
       image: { type: String, default: "" },
