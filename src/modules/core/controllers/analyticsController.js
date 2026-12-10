@@ -45,9 +45,11 @@ const safeCount = (model, filter = {}) => model.countDocuments(filter).catch(() 
 // numbers the dashboard pulls a lightweight summary from each sibling backend
 // over its internal API (/api/internal/stats), authenticated with the shared
 // X-Internal-Secret. All configured backends are queried in PARALLEL with a
-// hard 5s timeout; any backend that is asleep/down simply contributes nothing
+// hard 6s timeout; any backend that is asleep/down simply contributes nothing
 // and the locally-computed value is kept.
 // ---------------------------------------------------------------------------
+const REMOTE_TIMEOUT_MS = 6000;
+
 const REMOTE_TARGETS = () =>
   [
     { key: "school", url: process.env.SCHOOL_BACKEND_URL },
@@ -55,17 +57,48 @@ const REMOTE_TARGETS = () =>
     { key: "medical", url: process.env.MEDICAL_BACKEND_URL },
   ].filter((r) => r.url);
 
+// Map the unauthenticated /api/public/home `stats` block onto the internal
+// stats shape so a backend whose internal API is cold/unauthorised still
+// contributes real live numbers (students / trainees / patients / branches).
+const publicStatsToInternal = (key, s = {}) => {
+  const branches = Number(s.branches) || 0;
+  if (key === "school") {
+    return {
+      schools: branches, branches,
+      students: Number(s.students) || 0,
+      teachers: Number(s.staff) || 0,
+      guardians: Number(s.guardians) || 0,
+    };
+  }
+  if (key === "training") {
+    return { branches, trainees: Number(s.trainees) || 0, students: Number(s.trainees) || 0 };
+  }
+  return { branches, patients: Number(s.patients) || 0, students: Number(s.patients) || 0 };
+};
+
 const fetchRemoteStats = async () => {
   const targets = REMOTE_TARGETS();
   if (targets.length === 0) return {};
   const settled = await Promise.allSettled(
     targets.map(async (t) => {
       const base = String(t.url).replace(/\/+$/, "");
-      const { data } = await axios.get(`${base}/api/internal/stats`, {
-        headers: { "X-Internal-Secret": process.env.INTERNAL_API_SECRET || "" },
-        timeout: 5000,
-      });
-      return { key: t.key, stats: data?.stats || {} };
+      const headers = { "X-Internal-Secret": process.env.INTERNAL_API_SECRET || "" };
+      // Primary: the authenticated internal stats endpoint (granular counts).
+      try {
+        const { data } = await axios.get(`${base}/api/internal/stats`, { headers, timeout: REMOTE_TIMEOUT_MS });
+        const stats = data?.stats || {};
+        if (Object.values(stats).some((v) => Number(v) > 0)) return { key: t.key, stats };
+      } catch {
+        // fall through to the public fallback below
+      }
+      // Fallback: the public home aggregate needs no secret, so a backend
+      // whose internal API is waking/asleep still yields real live numbers.
+      try {
+        const { data } = await axios.get(`${base}/api/public/home`, { timeout: REMOTE_TIMEOUT_MS });
+        return { key: t.key, stats: publicStatsToInternal(t.key, data?.stats || {}) };
+      } catch {
+        return { key: t.key, stats: {} };
+      }
     }),
   );
   const map = {};

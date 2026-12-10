@@ -185,6 +185,9 @@ resource("/cms/gallery", GalleryItem, "cms", {
 resource("/donations", Donation, "donation", {
   label: "Donation", searchFields: ["donorName", "receiptNo", "phone", "email", "trxRef"],
   writable: ["donorName", "phone", "email", "address", "amount", "currency", "type", "method", "trxRef", "purpose", "causeId", "branchId", "status", "note", "isActive"],
+  // Donations carry isActive, so force a true hard delete (otherwise DELETE
+  // would only deactivate the row and it would stay in the list).
+  softDelete: false,
   filterFields: ["type", "method", "status", "branchId"], sort: { createdAt: -1 },
 });
 resource("/messages", ContactMessage, "message", {
@@ -195,6 +198,9 @@ resource("/messages", ContactMessage, "message", {
 resource("/applications", PublicApplication, "application", {
   label: "Application", searchFields: ["name", "phone", "email"],
   writable: ["status", "handledNote", "isActive"],
+  // Applications carry isActive, so force a true hard delete (otherwise DELETE
+  // would only deactivate the row and it would stay in the list).
+  softDelete: false,
   filterFields: ["type", "projectKey", "status"], sort: { createdAt: -1 },
 });
 
