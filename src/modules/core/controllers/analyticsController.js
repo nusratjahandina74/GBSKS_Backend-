@@ -203,7 +203,7 @@ export const overview = async (req, res) => {
         students: pick(rs.students, students),
         teachers: pick(rs.teachers, teachers),
         guardians: pick(rs.guardians, guardians),
-        feeCollected: pick(rs.feeCollected, schoolFee),
+        feeCollected: pick(rs.feeCollection ?? rs.feeCollected, schoolFee),
       },
       donations: { total: donationTotal, pendingApprovals },
     });
@@ -371,7 +371,7 @@ export const dashboard = async (req, res) => {
     const rm = remote.medical || {};
 
     const liveSchoolStudents = pick(rs.students, schoolStudents);
-    const liveSchoolFee = pick(rs.feeCollected, schoolFeeCollected);
+    const liveSchoolFee = pick(rs.feeCollection ?? rs.feeCollected, schoolFeeCollected);
     const liveTrainingFee = pick(rt.feeCollected, trainingFeeCollected);
     const liveMedicalCollected = pick(rm.collected, medicalCollected);
     const liveTrainees = pick(rt.trainees, traineesCount);

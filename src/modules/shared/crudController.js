@@ -150,7 +150,31 @@ export const makeCrud = ({
     }
   };
 
-  return { list, getOne, create, update, remove };
+  // Admin reply (used by the Contact Messages page): store the reply note on
+  // the record and flip its status to "replied", then write an audit entry.
+  // Field presence is guarded so this stays safe on models without these paths.
+  const reply = async (req, res) => {
+    try {
+      if (isUnavailable(model)) return unavailable(res, label);
+
+      const doc = await model.findById(req.params.id);
+      if (!doc) return res.status(404).json({ success: false, message: `${label} not found.` });
+
+      const before = doc.toObject();
+      const note = String(req.body?.replyNote ?? req.body?.note ?? "").trim();
+      if (model.schema.path("replyNote")) doc.replyNote = note;
+      if (model.schema.path("status")) doc.status = req.body?.status || "replied";
+      if (model.schema.path("updatedBy")) doc.updatedBy = req.coreUser?.userId || null;
+      await doc.save();
+
+      await coreAudit(req, `${entity.toLowerCase()}.replied`, { entityType: entity, entityId: doc._id, summary: `${label} replied`, before, after: doc, branchId: doc.branchId });
+      return res.status(200).json({ success: true, message: `${label} reply saved.`, item: doc });
+    } catch (err) {
+      return fail(res, err, `reply:${entity}`);
+    }
+  };
+
+  return { list, getOne, create, update, remove, reply };
 };
 
 // Registers the five REST routes for one resource. `guard` maps an action to a

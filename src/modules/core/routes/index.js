@@ -143,8 +143,11 @@ router.post("/schools/:id/sso", requireCorePermission("organization:read"), anal
 // donations/messages/applications but stored in the central database).
 // ---------------------------------------------------------------------------
 const permMod = (module) => (action) => requireCorePermission(action === "read" ? `${module}:read` : `${module}:manage`);
-const resource = (base, model, module, opts = {}) =>
-  mountCrud(router, base, permMod(module), makeCrud({ model, label: opts.label || model.modelName, branchOwned: false, ...opts }));
+const resource = (base, model, module, opts = {}) => {
+  const handlers = makeCrud({ model, label: opts.label || model.modelName, branchOwned: false, ...opts });
+  mountCrud(router, base, permMod(module), handlers);
+  return handlers;
+};
 
 resource("/cms/pages", CmsPage, "cms", {
   label: "CMS page", searchFields: ["slug", "title"],
@@ -190,11 +193,16 @@ resource("/donations", Donation, "donation", {
   softDelete: false,
   filterFields: ["type", "method", "status", "branchId"], sort: { createdAt: -1 },
 });
-resource("/messages", ContactMessage, "message", {
+const messages = resource("/messages", ContactMessage, "message", {
   label: "Message", searchFields: ["name", "email", "phone", "subject"],
   writable: ["status", "replyNote", "isActive"],
+  // Messages carry isActive, so force a true hard delete (otherwise DELETE
+  // would only deactivate the row and it would stay in the list).
+  softDelete: false,
   filterFields: ["status"], sort: { createdAt: -1 },
 });
+// Save an admin reply note and mark the message as replied.
+router.patch("/messages/:id/reply", permMod("message")("update"), messages.reply);
 resource("/applications", PublicApplication, "application", {
   label: "Application", searchFields: ["name", "phone", "email"],
   writable: ["status", "handledNote", "isActive"],
