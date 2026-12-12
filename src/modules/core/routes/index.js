@@ -144,10 +144,12 @@ router.post("/schools/:id/sso", requireCorePermission("organization:read"), anal
 // ---------------------------------------------------------------------------
 const permMod = (module) => (action) => requireCorePermission(action === "read" ? `${module}:read` : `${module}:manage`);
 const resource = (base, model, module, opts = {}) => {
-  // softDelete:false => DELETE permanently removes the document from MongoDB
-  // (findByIdAndDelete). A resource can still opt back in with softDelete:true.
   const handlers = makeCrud({ model, label: opts.label || model.modelName, branchOwned: false, softDelete: false, ...opts });
-  mountCrud(router, base, permMod(module), handlers);
+  // DELETE is bound EXPLICITLY to hardDelete (findByIdAndDelete) for every CMS /
+  // engagement resource, so it can never fall back to an isActive:false update.
+  // A resource may still opt back in with `softDelete: true`.
+  const routeHandlers = opts.softDelete === true ? handlers : { ...handlers, remove: handlers.hardDelete };
+  mountCrud(router, base, permMod(module), routeHandlers);
   return handlers;
 };
 

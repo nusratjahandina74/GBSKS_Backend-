@@ -127,7 +127,9 @@ export const makeCrud = ({
     }
   };
 
-  const remove = async (req, res) => {
+  // PERMANENT delete — removes the document from MongoDB. Used for every
+  // resource that is not explicitly soft-delete.
+  const hardDelete = async (req, res) => {
     try {
       if (isUnavailable(model)) return unavailable(res, label);
 
@@ -136,20 +138,32 @@ export const makeCrud = ({
       const doc = await model.findById(req.params.id);
       if (!doc) return res.status(404).json({ success: false, message: `${label} not found.` });
 
-      // Opt-in soft delete (softDelete:true). Everything else is a PERMANENT
-      // hard delete straight out of MongoDB.
+      const before = doc.toObject();
+      const deleted = await model.findByIdAndDelete(doc._id);
+      if (!deleted) return res.status(404).json({ success: false, message: `${label} not found.` });
+
+      await coreAudit(req, `${entity.toLowerCase()}.deleted`, { entityType: entity, entityId: doc._id, summary: `${label} deleted`, before, branchId: doc.branchId });
+      return res.status(200).json({ success: true, mode: "hard", message: `${label} deleted.`, id: String(doc._id) });
+    } catch (err) {
+      return fail(res, err, `hardDelete:${entity}`);
+    }
+  };
+
+  // Default DELETE handler: opt-in soft delete (softDelete:true), otherwise hard.
+  const remove = async (req, res) => {
+    try {
+      if (isUnavailable(model)) return unavailable(res, label);
+
       if (softDelete && hasIsActive) {
+        const doc = await model.findById(req.params.id);
+        if (!doc) return res.status(404).json({ success: false, message: `${label} not found.` });
         doc.isActive = false;
         doc.updatedBy = req.coreUser?.userId || null;
         await doc.save();
         await coreAudit(req, `${entity.toLowerCase()}.deactivated`, { entityType: entity, entityId: doc._id, summary: `${label} deactivated`, branchId: doc.branchId });
-        return res.status(200).json({ success: true, message: `${label} deactivated.`, id: String(doc._id) });
+        return res.status(200).json({ success: true, mode: "soft", message: `${label} deactivated.`, id: String(doc._id) });
       }
-
-      const deleted = await model.findByIdAndDelete(doc._id);
-      if (!deleted) return res.status(404).json({ success: false, message: `${label} not found.` });
-      await coreAudit(req, `${entity.toLowerCase()}.deleted`, { entityType: entity, entityId: doc._id, summary: `${label} deleted`, before: doc.toObject(), branchId: doc.branchId });
-      return res.status(200).json({ success: true, message: `${label} deleted.`, id: String(doc._id) });
+      return hardDelete(req, res);
     } catch (err) {
       return fail(res, err, `remove:${entity}`);
     }
@@ -179,7 +193,7 @@ export const makeCrud = ({
     }
   };
 
-  return { list, getOne, create, update, remove, reply };
+  return { list, getOne, create, update, remove, hardDelete, reply };
 };
 
 // Registers the five REST routes for one resource. `guard` maps an action to a
