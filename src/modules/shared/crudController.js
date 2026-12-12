@@ -131,20 +131,25 @@ export const makeCrud = ({
     try {
       if (isUnavailable(model)) return unavailable(res, label);
 
+      // findById is branch-scoped by branchScopePlugin, so a branch user can
+      // never reach (or delete) another branch's row.
       const doc = await model.findById(req.params.id);
       if (!doc) return res.status(404).json({ success: false, message: `${label} not found.` });
 
+      // Opt-in soft delete (softDelete:true). Everything else is a PERMANENT
+      // hard delete straight out of MongoDB.
       if (softDelete && hasIsActive) {
         doc.isActive = false;
         doc.updatedBy = req.coreUser?.userId || null;
         await doc.save();
         await coreAudit(req, `${entity.toLowerCase()}.deactivated`, { entityType: entity, entityId: doc._id, summary: `${label} deactivated`, branchId: doc.branchId });
-        return res.status(200).json({ success: true, message: `${label} deactivated.` });
+        return res.status(200).json({ success: true, message: `${label} deactivated.`, id: String(doc._id) });
       }
 
-      await model.deleteOne({ _id: doc._id });
-      await coreAudit(req, `${entity.toLowerCase()}.deleted`, { entityType: entity, entityId: doc._id, summary: `${label} deleted`, branchId: doc.branchId });
-      return res.status(200).json({ success: true, message: `${label} deleted.` });
+      const deleted = await model.findByIdAndDelete(doc._id);
+      if (!deleted) return res.status(404).json({ success: false, message: `${label} not found.` });
+      await coreAudit(req, `${entity.toLowerCase()}.deleted`, { entityType: entity, entityId: doc._id, summary: `${label} deleted`, before: doc.toObject(), branchId: doc.branchId });
+      return res.status(200).json({ success: true, message: `${label} deleted.`, id: String(doc._id) });
     } catch (err) {
       return fail(res, err, `remove:${entity}`);
     }

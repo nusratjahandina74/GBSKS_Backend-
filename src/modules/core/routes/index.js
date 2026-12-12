@@ -144,7 +144,9 @@ router.post("/schools/:id/sso", requireCorePermission("organization:read"), anal
 // ---------------------------------------------------------------------------
 const permMod = (module) => (action) => requireCorePermission(action === "read" ? `${module}:read` : `${module}:manage`);
 const resource = (base, model, module, opts = {}) => {
-  const handlers = makeCrud({ model, label: opts.label || model.modelName, branchOwned: false, ...opts });
+  // softDelete:false => DELETE permanently removes the document from MongoDB
+  // (findByIdAndDelete). A resource can still opt back in with softDelete:true.
+  const handlers = makeCrud({ model, label: opts.label || model.modelName, branchOwned: false, softDelete: false, ...opts });
   mountCrud(router, base, permMod(module), handlers);
   return handlers;
 };
