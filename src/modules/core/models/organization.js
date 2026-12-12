@@ -35,11 +35,17 @@ export const organizationSchema = new mongoose.Schema(
     defaultPhonePrefix: { type: String, default: "+880" },
     timezone: { type: String, default: "Asia/Dhaka" },
     defaultLocale: { type: String, default: "bn-BD" },
+    // Website theme colours (top bar / navbar / footer) — editable from the
+    // Super Admin panel, applied live by the public site layout.
+    topBarColor: { type: String, default: "#ffffff", trim: true },
+    navbarColor: { type: String, default: "#047857", trim: true },
+    footerColor: { type: String, default: "#065f46", trim: true },
     isActive: { type: Boolean, default: true },
     // Footer — every word/link of the public footer is editable data.
     footer: {
       aboutText: { type: String, default: "" },
       copyright: { type: String, default: "" },
+      backgroundImage: { type: String, default: "" },
       showSocial: { type: Boolean, default: true },
       quickLinks: {
         type: [

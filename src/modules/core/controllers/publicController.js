@@ -36,13 +36,24 @@ const fail = (res, err, tag) => {
   return res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
 };
 
+// Website theme colours — defaults + hex validation. Applied on every response so
+// older documents saved before these fields existed still return usable colours.
+const THEME_DEFAULTS = { topBarColor: "#ffffff", navbarColor: "#047857", footerColor: "#065f46" };
+const THEME_KEYS = Object.keys(THEME_DEFAULTS);
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const withThemeColors = (org) => {
+  const o = org && typeof org.toObject === "function" ? org.toObject() : { ...(org || {}) };
+  for (const k of THEME_KEYS) o[k] = HEX_COLOR.test(String(o[k] || "").trim()) ? String(o[k]).trim().toLowerCase() : THEME_DEFAULTS[k];
+  return o;
+};
+
 const LIMIT = (n) => ({ page: 1, limit: n });
 
 export const getOrganization = async (_req, res) => {
   try {
     let organization = await Organization.findOne().lean();
     if (!organization) organization = DEFAULT_ORGANIZATION;
-    return res.status(200).json({ success: true, organization });
+    return res.status(200).json({ success: true, organization: withThemeColors(organization) });
   } catch (err) {
     return fail(res, err, "getOrganization");
   }
@@ -260,7 +271,7 @@ export const getHome = async (_req, res) => {
 
     return res.status(200).json({
       success: true,
-      organization: rawOrg || DEFAULT_ORGANIZATION,
+      organization: withThemeColors(rawOrg || DEFAULT_ORGANIZATION),
       branches,
       services,
       courses,
