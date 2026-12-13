@@ -112,6 +112,13 @@ const fetchRemoteStats = async () => {
 // the value computed from the local database.
 const pick = (v, fallback) => (v === undefined || v === null ? fallback : Number(v) || 0);
 
+// True when at least one configured sibling backend (school / training /
+// medical) did not answer with real numbers — i.e. it is probably still waking
+// up from a cold start. The dashboard sends this flag so the frontend can retry
+// automatically instead of leaving the Super Admin staring at zeros.
+const isWarming = (remote = {}) =>
+  REMOTE_TARGETS().some((t) => !remote[t.key] || Object.keys(remote[t.key]).length === 0);
+
 export const overview = async (req, res) => {
   try {
     const isSuper = Boolean(req.isSuperAdmin);
@@ -379,6 +386,7 @@ export const dashboard = async (req, res) => {
 
     return res.status(200).json({
       success: true,
+      warming: isWarming(remote),
       scope: isSuper ? (req.branchId ? "branch" : "all-branches") : "branch",
       branchId: req.branchId || req.coreUser?.branchId || null,
       kpis: {

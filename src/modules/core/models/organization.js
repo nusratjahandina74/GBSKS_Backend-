@@ -61,8 +61,18 @@ export const organizationSchema = new mongoose.Schema(
     paymentSettings: {
       aamarpayEnabled: { type: Boolean, default: true },
       manualPaymentEnabled: { type: Boolean, default: true },
-      bkashNumber: { type: String, default: "" },
-      nagadNumber: { type: String, default: "" },
+      // bKash / Nagad personal-or-merchant numbers shown on the Donate page
+      // with a 1-click Copy button (e.g. 01819151895).
+      bkashNumber: { type: String, default: "", trim: true },
+      nagadNumber: { type: String, default: "", trim: true },
+      // Structured bank account (local + international donors). `bankDetails`
+      // stays as an optional free-text block (extra notes / IBAN / instructions).
+      bankName: { type: String, default: "", trim: true },
+      accountName: { type: String, default: "", trim: true },
+      accountNumber: { type: String, default: "", trim: true },
+      branchName: { type: String, default: "", trim: true },
+      routingNumber: { type: String, default: "", trim: true },
+      swiftCode: { type: String, default: "", trim: true },
       bankDetails: { type: String, default: "" },
     },
   },

@@ -47,13 +47,42 @@ const withThemeColors = (org) => {
   return o;
 };
 
+// Payment accounts (bKash / Nagad / Bank) edited in Super Admin -> Brand &
+// Footer. Always returned with every key present (older documents saved before
+// the structured bank fields existed still work) and trimmed, so the Donate page
+// can show the live CMS values with a Copy button. These are PUBLIC by design –
+// donors need them to send money.
+const PAYMENT_DEFAULTS = {
+  aamarpayEnabled: true,
+  manualPaymentEnabled: true,
+  bkashNumber: "",
+  nagadNumber: "",
+  bankName: "",
+  accountName: "",
+  accountNumber: "",
+  branchName: "",
+  routingNumber: "",
+  swiftCode: "",
+  bankDetails: "",
+};
+const withPaymentSettings = (org) => {
+  const o = { ...(org || {}) };
+  const ps = { ...PAYMENT_DEFAULTS, ...(o.paymentSettings || {}) };
+  for (const k of Object.keys(PAYMENT_DEFAULTS)) {
+    if (typeof PAYMENT_DEFAULTS[k] === "string") ps[k] = String(ps[k] ?? "").trim();
+    else ps[k] = ps[k] !== false;
+  }
+  o.paymentSettings = ps;
+  return o;
+};
+
 const LIMIT = (n) => ({ page: 1, limit: n });
 
 export const getOrganization = async (_req, res) => {
   try {
     let organization = await Organization.findOne().lean();
     if (!organization) organization = DEFAULT_ORGANIZATION;
-    return res.status(200).json({ success: true, organization: withThemeColors(organization) });
+    return res.status(200).json({ success: true, organization: withPaymentSettings(withThemeColors(organization)) });
   } catch (err) {
     return fail(res, err, "getOrganization");
   }
@@ -271,7 +300,7 @@ export const getHome = async (_req, res) => {
 
     return res.status(200).json({
       success: true,
-      organization: withThemeColors(rawOrg || DEFAULT_ORGANIZATION),
+      organization: withPaymentSettings(withThemeColors(rawOrg || DEFAULT_ORGANIZATION)),
       branches,
       services,
       courses,

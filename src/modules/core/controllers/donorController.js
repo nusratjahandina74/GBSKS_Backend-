@@ -1,5 +1,6 @@
 import { Identity, Donation, DonationImpact, CoreCounter, Organization } from "../models/index.js";
 import { validatePassword } from "../../../utils/password.js";
+import { normalizePhone, isValidInternationalPhone, PHONE_ERROR } from "../../../utils/phone.js";
 import { coreAudit } from "../services/coreAudit.js";
 
 // ---------------------------------------------------------------------------
@@ -14,6 +15,10 @@ export const registerDonor = async (req, res) => {
     if (!name || !email || !password) {
       return res.status(400).json({ success: false, message: "Name, email and password are required." });
     }
+    // Phone is optional but, when given, may be from ANY country: "+" and 7–16 digits.
+    if (phone && String(phone).trim() && !isValidInternationalPhone(phone)) {
+      return res.status(400).json({ success: false, message: PHONE_ERROR });
+    }
     const pwProblem = validatePassword(password);
     if (pwProblem) return res.status(400).json({ success: false, message: pwProblem });
 
@@ -26,7 +31,7 @@ export const registerDonor = async (req, res) => {
     const identity = await Identity.create({
       name: String(name).trim(),
       email: normEmail,
-      phone: phone ? String(phone).trim() : "",
+      phone: phone && String(phone).trim() ? normalizePhone(phone) : "",
       password,
       role: "donor",
       project: "core",
@@ -71,7 +76,9 @@ export const getDonorProfile = async (req, res) => {
       email: u.email,
       phone: u.identity.phone || "",
       address: u.identity.profile?.address || "",
+      country: u.identity.profile?.country || "",
       joinedAt: u.identity.createdAt,
+      createdAt: u.identity.createdAt,
     },
   });
 };
