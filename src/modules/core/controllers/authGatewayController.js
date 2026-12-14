@@ -19,6 +19,7 @@ const publicUser = (identity) => ({
   id: identity._id,
   name: identity.name,
   email: identity.email,
+  phone: identity.phone || "",
   role: identity.role,
   project: identity.project,
   branchId: identity.branchId,
@@ -148,10 +149,12 @@ export const me = async (req, res) => {
       id: user.userId,
       name: user.name,
       email: user.email,
+      phone: user.identity?.phone || "",
       role: user.role,
       project: user.project,
       branchId: user.branchId,
       isSuperAdmin: user.isSuperAdmin,
+      mustChangePassword: Boolean(user.identity?.mustChangePassword),
     },
   });
 };
@@ -164,15 +167,23 @@ export const changePassword = async (req, res) => {
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ success: false, message: "Current and new password are required." });
     }
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+      return res.status(400).json({ success: false, message: "Invalid password value." });
+    }
 
     const isMatch = await identity.comparePassword(currentPassword);
     if (!isMatch) {
       return res.status(400).json({ success: false, message: "Current password is incorrect." });
     }
 
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ success: false, message: "New password must be different from the current password." });
+    }
+
     const problem = validatePassword(newPassword);
     if (problem) return res.status(400).json({ success: false, message: problem });
 
+    // The Identity pre-save hook hashes the password; mustChangePassword is cleared.
     identity.password = newPassword;
     identity.mustChangePassword = false;
     await identity.save();
@@ -185,9 +196,49 @@ export const changePassword = async (req, res) => {
       summary: "Password changed by the account owner",
     });
 
-    return res.status(200).json({ success: true, message: "Password updated." });
+    return res.status(200).json({ success: true, message: "Password changed successfully." });
   } catch (error) {
     console.error("[Core ChangePassword Error]:", error);
+    return res.status(500).json({ success: false, message: "Internal Server Error" });
+  }
+};
+
+// PATCH /api/core/auth/profile — the logged-in user edits their OWN name + phone.
+// Email, role, project and branch are never editable here.
+const PROFILE_PHONE_RE = /^\+?[0-9]{7,16}$/;
+
+export const updateProfile = async (req, res) => {
+  try {
+    const identity = req.coreUser.identity;
+    const body = req.body || {};
+
+    const name = String(body.name ?? "").trim().replace(/\s+/g, " ");
+    if (!name) return res.status(400).json({ success: false, message: "Full name is required." });
+    if (name.length > 100) return res.status(400).json({ success: false, message: "Full name must be at most 100 characters." });
+
+    // Phone is optional. Spaces, dashes, dots and brackets are ignored; "00…" -> "+…".
+    let phone = String(body.phone ?? "").trim().replace(/[\s\-().]/g, "");
+    if (phone.startsWith("00")) phone = `+${phone.slice(2)}`;
+    if (phone && !PROFILE_PHONE_RE.test(phone)) {
+      return res.status(400).json({ success: false, message: "Enter a valid phone number, e.g. +8801819151895 or 01819151895." });
+    }
+
+    const before = { name: identity.name, phone: identity.phone || "" };
+    identity.name = name;
+    identity.phone = phone;
+    await identity.save();
+
+    await coreAudit(req, "core.profile_updated", {
+      entityType: "Identity",
+      entityId: identity._id,
+      summary: "Profile updated by the account owner",
+      before,
+      after: { name: identity.name, phone: identity.phone || "" },
+    });
+
+    return res.status(200).json({ success: true, message: "Profile updated successfully.", user: publicUser(identity) });
+  } catch (error) {
+    console.error("[Core UpdateProfile Error]:", error);
     return res.status(500).json({ success: false, message: "Internal Server Error" });
   }
 };

@@ -60,6 +60,9 @@ router.post("/uploads/image", rawImage, uploadImage);
 
 router.get("/auth/me", authGateway.me);
 router.post("/auth/change-password", authGateway.changePassword);
+router.patch("/auth/change-password", authGateway.changePassword);
+// "My Profile" — the logged-in identity edits its OWN name + phone.
+router.patch("/auth/profile", authGateway.updateProfile);
 
 // ---------------------------------------------------------------------------
 // Donor self-service (donor role + Super Admin).
