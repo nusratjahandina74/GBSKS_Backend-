@@ -18,6 +18,10 @@ export const defineCmsPage = (conn) =>
     topBarColor: { type: String, default: "#ffffff", trim: true },
     navbarColor: { type: String, default: "#047857", trim: true },
     footerColor: { type: String, default: "#065f46", trim: true },
+    primaryColor: { type: String, default: "#059669", trim: true },
+    accentColor: { type: String, default: "#d97706", trim: true },
+    headingColor: { type: String, default: "#0f172a", trim: true },
+    subheadingColor: { type: String, default: "#047857", trim: true },
     hero: {
       eyebrow: { type: String, default: "" },
       heading: { type: String, default: "" },

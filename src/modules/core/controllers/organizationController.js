@@ -3,9 +3,17 @@ import { coreAudit } from "../services/coreAudit.js";
 import { pick } from "../utils/helpers.js";
 import { DEFAULT_ORGANIZATION } from "../catalog.js";
 
-// Website theme colours — defaults + hex validation. Applied on every response so
+// Website theme colours (top bar, navbar, footer, primary, accent, heading, subheading) — defaults + hex validation. Applied on every response so
 // older documents saved before these fields existed still return usable colours.
-const THEME_DEFAULTS = { topBarColor: "#ffffff", navbarColor: "#047857", footerColor: "#065f46" };
+const THEME_DEFAULTS = {
+  topBarColor: "#ffffff",
+  navbarColor: "#047857",
+  footerColor: "#065f46",
+  primaryColor: "#059669",
+  accentColor: "#d97706",
+  headingColor: "#0f172a",
+  subheadingColor: "#047857",
+};
 const THEME_KEYS = Object.keys(THEME_DEFAULTS);
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const withThemeColors = (org) => {
@@ -42,6 +50,10 @@ const WRITABLE_FIELDS = [
   "topBarColor",
   "navbarColor",
   "footerColor",
+  "primaryColor",
+  "accentColor",
+  "headingColor",
+  "subheadingColor",
 ];
 
 // The organization profile is a single document. Reading creates it on first

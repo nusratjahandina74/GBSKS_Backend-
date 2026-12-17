@@ -36,9 +36,17 @@ const fail = (res, err, tag) => {
   return res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
 };
 
-// Website theme colours — defaults + hex validation. Applied on every response so
+// Website theme colours (top bar, navbar, footer, primary, accent, heading, subheading) — defaults + hex validation. Applied on every response so
 // older documents saved before these fields existed still return usable colours.
-const THEME_DEFAULTS = { topBarColor: "#ffffff", navbarColor: "#047857", footerColor: "#065f46" };
+const THEME_DEFAULTS = {
+  topBarColor: "#ffffff",
+  navbarColor: "#047857",
+  footerColor: "#065f46",
+  primaryColor: "#059669",
+  accentColor: "#d97706",
+  headingColor: "#0f172a",
+  subheadingColor: "#047857",
+};
 const THEME_KEYS = Object.keys(THEME_DEFAULTS);
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const withThemeColors = (org) => {
